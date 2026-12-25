@@ -22,7 +22,7 @@
 
   <h2>What the extension can see</h2>
   <ul>
-    <li><strong>Selected text on web pages</strong> when you intentionally use the extension (for example after you highlight text and open the translation popup or use the keyboard shortcut). The extension only processes text you select in that way.</li>
+    <li><strong>Selected text on web pages</strong> when you intentionally use the extension (for example after you highlight text and open the translation popup or use the keyboard shortcut). When you translate a short selection, the extension also reads the sentence or passage around it (up to about 500 characters), so that words with several meanings are translated correctly.</li>
     <li><strong>Your settings</strong> stored in the browser, such as target language, theme, and optional altoCloud API key.</li>
     <li><strong>Saved vocabulary words</strong> you choose to keep, stored locally in your browser.</li>
   </ul>
@@ -30,7 +30,7 @@
   <h2>Where translation requests go</h2>
   <p>altoTranslate translates text through <strong>our own translation service</strong> at <a href="https://api.altotranslate.xyz">api.altotranslate.xyz</a> (operated by altoTranslate / altotranslate.xyz).</p>
   <ul>
-    <li><strong>Free tier</strong> — no API key required. Translations are rate-limited (currently 100 per day). Your browser sends the selected text and language settings to our API to produce a translation.</li>
+    <li><strong>Free tier</strong> — no API key required. Translations are rate-limited (currently 100 per day). Your browser sends the selected text, for short selections the passage around it, and language settings to our API to produce a translation.</li>
     <li><strong>altoCloud Pro</strong> — requires an API key from <a href="https://altotranslate.xyz/dashboard">altotranslate.xyz/dashboard</a>. The key is stored in Chrome extension storage on your device and sent with each translation request. Pro has unlimited translations.</li>
   </ul>
   <p>We do not route translations through third-party APIs you configure yourself (such as Gemini, DeepL, or Azure). Those providers are no longer used by the extension.</p>
@@ -38,7 +38,7 @@
   <h2>What we store</h2>
   <ul>
     <li><strong>On your device</strong>: extension settings, optional altoCloud API key, saved vocabulary, translation cache, and usage counters (for example daily free-tier limits and review prompts).</li>
-    <li><strong>On our servers</strong>: when you translate, we receive the text you selected and the language parameters needed to return a translation. We use this only to provide the translation service and enforce free-tier limits or validate Pro keys. We do not sell your data.</li>
+    <li><strong>On our servers</strong>: when you translate, we receive the text you selected, for short selections the passage around it, and the language parameters needed to return a translation. We use this only to provide the translation service and enforce free-tier limits or validate Pro keys. We do not sell your data.</li>
   </ul>
 
   <h2>Cached translations</h2>
@@ -47,6 +47,6 @@
   <h2>Contact</h2>
   <p>For questions about this extension or privacy, use the support or repository links from the Chrome Web Store listing or visit <a href="https://altotranslate.xyz">altotranslate.xyz</a>.</p>
 
-  <p><small>Last updated: July 2026</small></p>
+  <p><small>Last updated: December 2026</small></p>
 </body>
 </html>

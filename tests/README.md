@@ -10,6 +10,7 @@ This directory contains unit tests for the extension.
 - `mymemory_infer_source.test.js` - MyMemory source inference heuristics
 - `selection_context.test.js` - Sentence/snippet bounds for Gemini/LLM disambiguation context
 - `settings_save_rules.test.js` - Options save validation rules (MyMemory always on)
+- `background.test.js` - Service worker: context in requests, cache keys, cache pruning, full storage
 - `api.test.js` - Tests for API integrations (mocks)
 
 ## Running Tests

@@ -39,12 +39,11 @@ class AltoTranslate {
   async init() {
     this.handleStorageChanged = this.handleStorageChanged.bind(this);
 
-    // Load settings
-    await this.loadSettings();
-    await this.refreshPopupPinnedFromStorage();
-
-    // Detect webpage theme (with caching)
-    this.detectedTheme = this.getDetectedTheme();
+    // Pages can hold dozens of frames (ads, widgets). Those load settings on
+    // first use instead, so they cost nothing until someone selects text in them.
+    if (window === window.top) {
+      await this.loadSettings();
+    }
 
     // Add event listeners
     document.addEventListener('mouseup', this.handleTextSelection);
@@ -253,6 +252,15 @@ class AltoTranslate {
   }
 
   handleStorageChanged(changes, areaName) {
+    if (areaName === 'sync') {
+      // Not loaded yet: the first use reads the new values anyway.
+      if (this.settings) void this.loadSettings();
+      return;
+    }
+    if (areaName === 'local' && changes.altoTranslatePopupPinned) {
+      this.popupPinned = changes.altoTranslatePopupPinned.newValue === true;
+      this.syncPinToggleButton(this.translatePopup?.querySelector('.alto-translate-popup-pin'));
+    }
     if (areaName !== 'local' || !changes.altoShowPhoneticsNonLatin) return;
     const nv = changes.altoShowPhoneticsNonLatin.newValue;
     const on = nv !== false;
@@ -267,11 +275,6 @@ class AltoTranslate {
 
   handleRuntimeMessage(request /* , sender, sendResponse */) {
     if (!request?.action) return;
-
-    if (request.action === 'settingsUpdated') {
-      this.loadSettings();
-      return;
-    }
 
     if (request.action === 'triggerTranslateShortcut') {
       void this.runTranslateShortcutFromCommand().catch((err) => {
@@ -292,13 +295,23 @@ class AltoTranslate {
     return false;
   }
 
+  /**
+   * The shortcut reaches every frame of the tab, but only the one being used
+   * should act. A parent of the focused frame also reports hasFocus(), with the
+   * frame element as its activeElement.
+   */
+  isFocusedFrame() {
+    const tag = document.activeElement?.tagName;
+    return document.hasFocus() && tag !== 'IFRAME' && tag !== 'FRAME';
+  }
+
   /** Same as clicking the floating icon — chrome.commands (default Alt+A). */
   async runTranslateShortcutFromCommand() {
     if (!this.settings) {
       await this.loadSettings();
     }
 
-    if (this.isFocusInTypingSurface()) {
+    if (!this.isFocusedFrame() || this.isFocusInTypingSurface()) {
       return;
     }
 
@@ -364,6 +377,7 @@ class AltoTranslate {
   }
 
   async loadSettings() {
+    await this.refreshPopupPinnedFromStorage();
     try {
       const response = await chrome.runtime.sendMessage({ action: 'getSettings' });
       if (response.success) {
@@ -548,7 +562,11 @@ class AltoTranslate {
     }
   }
 
-  handleScroll() {
+  handleScroll(event) {
+    // Scrolling a long translation inside the popup is not scrolling the page
+    if (event?.target instanceof Node && this.translatePopup?.contains(event.target)) {
+      return;
+    }
     if (this.popupPinned && this.isPopupOpen) {
       return;
     }
@@ -1074,6 +1092,8 @@ class AltoTranslate {
     }
     try {
       const container = this.getSnippetContainer(range);
+      // No enclosing block: "context" would be arbitrary page text, so send none.
+      if (container === document.body) return null;
       const rangeBefore = document.createRange();
       rangeBefore.selectNodeContents(container);
       rangeBefore.setEnd(range.startContainer, range.startOffset);
@@ -1219,8 +1239,8 @@ class AltoTranslate {
         saveBtn.classList.add('is-saved');
         return;
       }
+      // No id here: crypto.randomUUID does not exist on http:// pages. The background adds one.
       const entry = {
-        id: crypto.randomUUID(),
         original: snap.original.trim(),
         translation: snap.translation,
         romanization: snap.romanization,
@@ -1514,6 +1534,31 @@ class AltoTranslate {
     this.scheduleAlignPopupToSelection();
   }
 
+  /**
+   * navigator.clipboard is unavailable on http:// pages and blocked in most
+   * cross-origin frames; the older copy command still works there.
+   */
+  async writeToClipboard(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch (_) {
+      let copied = false;
+      const onCopy = (e) => {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        e.clipboardData.setData('text/plain', text);
+        copied = true;
+      };
+      window.addEventListener('copy', onCopy, true);
+      try {
+        document.execCommand('copy');
+      } finally {
+        window.removeEventListener('copy', onCopy, true);
+      }
+      if (!copied) throw new Error('Copy command was refused');
+    }
+  }
+
   async copyToClipboard() {
     if (!this.translatePopup) return;
 
@@ -1528,7 +1573,7 @@ class AltoTranslate {
         throw new Error('No text to copy');
       }
 
-      await navigator.clipboard.writeText(textToCopy);
+      await this.writeToClipboard(textToCopy);
 
       // Show success feedback
       // COPY_FEEDBACK_DURATION is defined in utils/constants.js (2000ms)
