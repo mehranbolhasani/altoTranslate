@@ -72,12 +72,6 @@ const MYMEMORY_API_BASE = 'https://api.mymemory.translated.net/get';
 const SMART_FALLBACK_LLM_FIRST_MIN_CHARS = 500;
 
 /**
- * Storage operation retry configuration
- */
-const STORAGE_RETRY_ATTEMPTS = 3;
-const STORAGE_RETRY_BASE_DELAY = 100; // Base delay in milliseconds for exponential backoff
-
-/**
  * Feature flags and vocabulary (chrome.storage.local)
  */
 const STORAGE_KEY_SHOW_PHONETICS = 'altoShowPhoneticsNonLatin';

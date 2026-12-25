@@ -4,6 +4,13 @@ All notable changes to Alto Translate are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Translations use the surrounding sentence** ([`utils/api-alto-cloud.js`](utils/api-alto-cloud.js), [`background/background.js`](background/background.js)): for selections up to 400 characters, the passage around the selection (up to about 512 characters) is now sent as reference, so Dutch "bank" becomes "bench" or "bank" depending on the sentence. The passage is part of the cache key. [`privacy.html`](privacy.html) says so.
+- **Open tabs follow settings changes** ([`content/content.js`](content/content.js)): a new target language applies at once, without reloading the page.
+- **Saving words no longer fails when storage is full** ([`background/background.js`](background/background.js)): the translation cache is now limited by what is really stored, expired entries are removed on browser start, and a full disk quota drops cached translations, never vocabulary. Saving words also works on `http://` pages.
+- **Embedded frames** ([`manifest.json`](manifest.json), [`content/content.js`](content/content.js)): select-to-translate, the shortcut and Copy work inside iframes. The popup is limited to the height of the page or frame, and long translations scroll inside it.
+
 ## [1.6.5] - 2026-07-13
 
 ### Fixed

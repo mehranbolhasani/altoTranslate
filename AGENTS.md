@@ -37,6 +37,7 @@ Runnable tests (these use `require()` on the dual-purpose utility files):
 - `node tests/selection_context.test.js`
 - `node tests/mymemory_infer_source.test.js`
 - `node tests/settings_save_rules.test.js`
+- `node tests/background.test.js` (loads the real service worker in a `vm` with a fake `chrome`)
 
 Other test files (`validation.test.js`, `cache.test.js`, `languages.test.js`) are stubs/frameworks requiring a test runner. `api.test.js` is not present despite README mention.
 

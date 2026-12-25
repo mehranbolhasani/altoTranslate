@@ -64,22 +64,22 @@ migrateToAltoFree();
 
 /**
  * In-memory cache for fast lookups
- * Structure: Map<key, {result, timestamp, lastAccessed, size}>
+ * Structure: Map<key, {result, timestamp, size}>
  */
 const memoryCache = new Map();
-
-/**
- * LRU tracking: Array of keys in order of access (most recent last)
- */
-const lruOrder = [];
 
 // Open settings page on extension icon click (no popup)
 chrome.action.onClicked.addListener(() => {
   chrome.runtime.openOptionsPage();
 });
 
+chrome.runtime.onStartup.addListener(() => {
+  void pruneTranslationCache();
+});
+
 // Handle extension installation
 chrome.runtime.onInstalled.addListener((details) => {
+  void pruneTranslationCache();
   if (details.reason === 'install') {
     chrome.storage.local.set({
       [STORAGE_KEY_ONBOARDING_COMPLETED]: false,
@@ -277,7 +277,7 @@ async function handleSaveVocabularyEntry(request, sendResponse) {
     if (list.length > MAX_VOCAB_ENTRIES) {
       list = list.slice(0, MAX_VOCAB_ENTRIES);
     }
-    await chrome.storage.local.set({ [STORAGE_KEY_VOCABULARY]: list });
+    await setLocalWithCacheFallback({ [STORAGE_KEY_VOCABULARY]: list });
     sendResponse({ success: true, entry: row });
   } catch (error) {
     sendResponse({ success: false, error: error?.message ?? 'Failed to save' });
@@ -372,10 +372,7 @@ async function handleTranslation(request, sendResponse) {
     }
     
     const { sanitizedText } = validation;
-    const llmContext =
-      typeof contextSnippet === 'string' && contextSnippet.trim().length > 0
-        ? contextSnippet.trim()
-        : null;
+    const llmContext = getContextForSelection(sanitizedText, contextSnippet);
 
     settings = await getSettings();
     const hasCloudKey = !!(settings.apiKey_alto && settings.apiKey_alto.trim());
@@ -384,7 +381,7 @@ async function handleTranslation(request, sendResponse) {
     // MyMemory is always available (no toggle). Other providers need keys when selected.
 
     // Generate cache key
-    const cacheKey = await generateCacheKey(sanitizedText, sourceLanguage, targetLanguage, apiPreference);
+    const cacheKey = await generateCacheKey(sanitizedText, sourceLanguage, targetLanguage, apiPreference, llmContext);
     
     // Check cache first
     const cachedResult = await getCachedTranslation(cacheKey);
@@ -403,13 +400,15 @@ async function handleTranslation(request, sendResponse) {
           sanitizedText,
           targetLanguage,
           settings.apiKey_alto,
-          sourceLanguage
+          sourceLanguage,
+          llmContext
         );
       } else {
         result = await translateWithAltoFree(
           sanitizedText,
           targetLanguage,
-          sourceLanguage
+          sourceLanguage,
+          llmContext
         );
         if (!result.success && result.rateLimited) {
           sendResponse({
@@ -524,11 +523,12 @@ async function handleSaveSettings(settings, sendResponse) {
  * @param {string} sourceLanguage - Source language code
  * @param {string} targetLanguage - Target language code
  * @param {string} apiPreference - API preference
+ * @param {string|null} contextSnippet - Passage sent with the text, if any
  * @returns {Promise<string>} Cache key
  */
-async function generateCacheKey(text, sourceLanguage, targetLanguage, apiPreference) {
+async function generateCacheKey(text, sourceLanguage, targetLanguage, apiPreference, contextSnippet = null) {
   // Null-byte delimiters prevent "ab|c" and "a|bc" from colliding
-  const keyString = `${text}\0${sourceLanguage}\0${targetLanguage}\0${apiPreference}`;
+  const keyString = `${text}\0${sourceLanguage}\0${targetLanguage}\0${apiPreference}\0${contextSnippet ?? ''}`;
   const encoded = new TextEncoder().encode(keyString);
   const hashBuffer = await crypto.subtle.digest('SHA-256', encoded);
   const hashHex = Array.from(new Uint8Array(hashBuffer))
@@ -546,86 +546,68 @@ function calculateEntrySize(entry) {
   return JSON.stringify(entry).length;
 }
 
+/** Resolves when the running prune ends; shared so that two tabs never prune at once. */
+let cachePruneInFlight = null;
+
 /**
- * Update LRU order - move key to end (most recently used)
- * @param {string} cacheKey - Cache key
+ * Drop expired translations, then the oldest ones until storage use is at or
+ * below maxBytes. Works from chrome.storage.local, not memoryCache: the service
+ * worker restarts constantly and forgets what earlier runs stored.
+ * Storage is shared with saved vocabulary, so the limit covers all of it.
+ * Only translation cache keys are ever removed.
+ * @param {number} [maxBytes]
+ * @returns {Promise<void>}
  */
-function updateLRU(cacheKey) {
-  // Remove from current position
-  const index = lruOrder.indexOf(cacheKey);
-  if (index > -1) {
-    lruOrder.splice(index, 1);
+function pruneTranslationCache(maxBytes = MAX_CACHE_SIZE_BYTES * EVICTION_THRESHOLD) {
+  if (!cachePruneInFlight) {
+    cachePruneInFlight = runCachePrune(maxBytes)
+      .catch((error) => console.error('Error pruning translation cache:', error))
+      .finally(() => {
+        cachePruneInFlight = null;
+      });
   }
-  // Add to end (most recently used)
-  lruOrder.push(cacheKey);
+  return cachePruneInFlight;
+}
+
+async function runCachePrune(maxBytes) {
+  const all = await chrome.storage.local.get(null);
+  const now = Date.now();
+  const entries = Object.entries(all)
+    .filter(([key]) => key.startsWith(CACHE_PREFIX))
+    .map(([key, entry]) => ({ key, timestamp: entry?.timestamp ?? 0 }))
+    .sort((a, b) => a.timestamp - b.timestamp);
+
+  const removeKeys = async (keys) => {
+    if (keys.length === 0) return;
+    await chrome.storage.local.remove(keys);
+    keys.forEach((key) => memoryCache.delete(key));
+  };
+
+  const firstFresh = entries.findIndex((e) => now - e.timestamp <= CACHE_TTL);
+  const expired = firstFresh === -1 ? entries : entries.slice(0, firstFresh);
+  const fresh = firstFresh === -1 ? [] : entries.slice(firstFresh);
+  await removeKeys(expired.map((e) => e.key));
+
+  while (fresh.length > 0 && (await chrome.storage.local.getBytesInUse(null)) > maxBytes) {
+    const batch = fresh.splice(0, Math.max(1, Math.ceil(fresh.length / 4)));
+    await removeKeys(batch.map((e) => e.key));
+  }
 }
 
 /**
- * Safe storage operation with retry logic and exponential backoff
- * @param {Function} operation - Async function that performs the storage operation
- * @param {number} retries - Number of retry attempts (default: 3)
- * @returns {Promise<any>} Result of the operation
+ * Write to chrome.storage.local; if that fails (normally: quota full), drop
+ * cached translations until storage is half full and try once more.
+ * @param {Object} items
  */
-async function safeStorageOperation(operation, retries = STORAGE_RETRY_ATTEMPTS) {
-  for (let i = 0; i < retries; i++) {
-    try {
-      return await operation();
-    } catch (error) {
-      // If this is the last retry, throw the error
-      if (i === retries - 1) {
-        console.error('Storage operation failed after all retries:', error);
-        throw error;
-      }
-      
-      // Exponential backoff: wait STORAGE_RETRY_BASE_DELAY * (attempt number + 1)
-      const delay = STORAGE_RETRY_BASE_DELAY * (i + 1);
-      await new Promise(resolve => setTimeout(resolve, delay));
-      
-      // Log retry attempt (but don't spam console)
-      if (i === 0) {
-        console.warn('Storage operation failed, retrying...', error.message);
-      }
-    }
+async function setLocalWithCacheFallback(items) {
+  try {
+    await chrome.storage.local.set(items);
+  } catch (error) {
+    console.warn('Storage write failed, clearing cached translations and retrying:', error?.message);
+    await cachePruneInFlight; // a running prune may have a higher limit
+    await pruneTranslationCache(MAX_CACHE_SIZE_BYTES / 2);
+    await chrome.storage.local.set(items);
   }
-}
-
-/**
- * Evict least recently used entries until cache is under threshold
- * @returns {Promise<number>} Number of entries evicted
- */
-async function evictLRU() {
-  let evicted = 0;
-  let currentSize = getMemoryCacheSize();
-  
-  // Evict until we're under 90% of max size
-  const targetSize = MAX_CACHE_SIZE_BYTES * EVICTION_THRESHOLD;
-  
-  while (currentSize > targetSize && lruOrder.length > 0) {
-    // Remove least recently used (first in array)
-    const keyToEvict = lruOrder.shift();
-    const entry = memoryCache.get(keyToEvict);
-    
-    if (entry) {
-      const entrySize = entry.size || calculateEntrySize(entry);
-      currentSize -= entrySize;
-      memoryCache.delete(keyToEvict);
-      
-      // Also remove from storage with retry logic
-      try {
-        await safeStorageOperation(async () => {
-        await chrome.storage.local.remove(keyToEvict);
-        }, 3);
-      } catch (error) {
-        // If storage removal fails after retries, log but continue eviction
-        // The entry is already removed from memory cache, so we continue
-        console.error('Failed to remove from storage after retries, continuing eviction:', error);
-      }
-      
-      evicted++;
-    }
-  }
-  
-  return evicted;
 }
 
 /**
@@ -657,17 +639,9 @@ async function getCachedTranslation(cacheKey) {
     if (age > CACHE_TTL) {
       // Expired - remove from both caches
       memoryCache.delete(cacheKey);
-      const lruIndex = lruOrder.indexOf(cacheKey);
-      if (lruIndex > -1) {
-        lruOrder.splice(lruIndex, 1);
-      }
       await chrome.storage.local.remove(cacheKey).catch(() => {});
       return null;
     }
-    
-    // Update LRU order
-    updateLRU(cacheKey);
-    memoryEntry.lastAccessed = now;
     
     return memoryEntry.result;
   }
@@ -695,12 +669,9 @@ async function getCachedTranslation(cacheKey) {
     memoryCache.set(cacheKey, {
       result: cached.result,
       timestamp: cached.timestamp,
-      lastAccessed: now,
       size: entrySize
     });
-          updateLRU(cacheKey);
-          
-          return cached.result;
+    return cached.result;
     
   } catch (error) {
     console.error('Error getting cached translation:', error);
@@ -724,35 +695,18 @@ async function setCachedTranslation(cacheKey, translationResult) {
     
     const entrySize = calculateEntrySize(cacheEntry);
     
-    // Check if adding this entry would exceed cache limit
-    const currentSize = getMemoryCacheSize();
-    const newSize = currentSize + entrySize;
-    
-    if (newSize > MAX_CACHE_SIZE_BYTES) {
-      // Need to evict before adding
-      await evictLRU();
-    }
-    
-    // Store in memory cache
     memoryCache.set(cacheKey, {
       result: translationResult,
       timestamp: now,
-      lastAccessed: now,
       size: entrySize
     });
-    updateLRU(cacheKey);
-    
-    // Store in persistent storage
-    await chrome.storage.local.set({ [cacheKey]: cacheEntry });
-    
-    // Periodic eviction check (every 10 entries)
-    if (memoryCache.size % 10 === 0) {
-      const sizeAfterAdd = getMemoryCacheSize();
-      if (sizeAfterAdd > MAX_CACHE_SIZE_BYTES * EVICTION_THRESHOLD) {
-        await evictLRU();
-      }
+
+    await setLocalWithCacheFallback({ [cacheKey]: cacheEntry });
+
+    const limit = MAX_CACHE_SIZE_BYTES * EVICTION_THRESHOLD;
+    if ((await chrome.storage.local.getBytesInUse(null)) > limit) {
+      await pruneTranslationCache();
     }
-    
   } catch (error) {
     console.error('Error caching translation:', error);
     // Don't throw - caching failure shouldn't break translation
@@ -838,7 +792,6 @@ async function clearCache() {
     // Clear in-memory cache
     const memoryCount = memoryCache.size;
     memoryCache.clear();
-    lruOrder.length = 0;
     
     // Clear storage cache
     const allData = await chrome.storage.local.get(null);
