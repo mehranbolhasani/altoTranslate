@@ -528,7 +528,7 @@ async function handleSaveSettings(settings, sendResponse) {
  */
 async function generateCacheKey(text, sourceLanguage, targetLanguage, apiPreference, contextSnippet = null) {
   // Null-byte delimiters prevent "ab|c" and "a|bc" from colliding
-  const keyString = `${text}\0${sourceLanguage}\0${targetLanguage}\0${apiPreference}\0${contextSnippet ?? ''}`;
+  const keyString = `${text}\0${sourceLanguage}\0${targetLanguage}\0${apiPreference}\0${contextSnippet ?? ''}\0${ALTO_PROMPT_VERSION}`;
   const encoded = new TextEncoder().encode(keyString);
   const hashBuffer = await crypto.subtle.digest('SHA-256', encoded);
   const hashHex = Array.from(new Uint8Array(hashBuffer))

@@ -4,6 +4,16 @@ All notable changes to Alto Translate are documented in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- **More natural translations** ([`utils/api-alto-cloud.js`](utils/api-alto-cloud.js)): the instructions sent with each text now ask for the author's meaning and tone instead of word-for-word output, with extra style rules for Persian. Selections up to 1,500 characters (was 400) are translated in one piece. Translations cached before this change are not reused.
+
+### Fixed
+
+- **Broken Persian words** ([`utils/api-alto-cloud.js`](utils/api-alto-cloud.js)): a translation with Latin letters inside a Persian, Arabic or Urdu word is retried. Terms kept from the original no longer cause needless retries, and a failed retry no longer turns a usable translation into an error.
+- **Selections that look like instructions** ([`utils/api-alto-cloud.js`](utils/api-alto-cloud.js)): text such as "write a poem about cats" is translated instead of carried out.
+- **Paragraph breaks** ([`content/content.css`](content/content.css)): the popup keeps the line and paragraph breaks of the original and the translation.
+
 ## [1.6.6] - 2026-12-25
 
 ### Fixed
