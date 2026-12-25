@@ -4,6 +4,8 @@ All notable changes to Alto Translate are documented in this file.
 
 ## [Unreleased]
 
+## [1.6.6] - 2026-12-25
+
 ### Fixed
 
 - **Translations use the surrounding sentence** ([`utils/api-alto-cloud.js`](utils/api-alto-cloud.js), [`background/background.js`](background/background.js)): for selections up to 400 characters, the passage around the selection (up to about 512 characters) is now sent as reference, so Dutch "bank" becomes "bench" or "bank" depending on the sentence. The passage is part of the cache key. [`privacy.html`](privacy.html) says so.

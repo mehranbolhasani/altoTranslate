@@ -1,5 +1,16 @@
 # What's New — altoTranslate
 
+## Version 1.6.6 (December 2026)
+
+**Better translations**
+- Short selections are now translated using the sentence around them. The Dutch word "bank" becomes "bench" in a park and "bank" when you need money.
+
+**Bug fixes**
+- A new target language applies at once in tabs that are already open.
+- altoTranslate now works inside embedded frames, such as forms and articles from another site.
+- Long translations scroll inside the popup, so Copy and Close stay in reach.
+- Saving words no longer fails when storage is full or on `http://` pages.
+
 ## Version 1.6.3 (July 2026)
 
 **Accurate product positioning**
