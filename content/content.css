@@ -228,6 +228,7 @@
     font-size: 14px;
     color: var(--alto-text-secondary, #6b7280);
     word-wrap: break-word;
+    white-space: pre-line;
     padding: 4px 0;
 }
 
@@ -248,6 +249,12 @@
     word-wrap: break-word;
     min-height: 20px;
     padding: 4px 0;
+}
+
+/* .rtl/.ltr mark a finished translation: keep its paragraph breaks */
+.alto-translate-translated-text.rtl,
+.alto-translate-translated-text.ltr {
+    white-space: pre-line;
 }
 
 .alto-translate-translated-text.rtl {

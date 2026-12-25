@@ -71,7 +71,7 @@ async function testContextIsSentAndCachedPerSentence() {
   await translate('bank', park);
   const [system, user] = worker.requests[0].messages;
   assert.ok(system.content.endsWith(`Passage: ${JSON.stringify(park)}`));
-  assert.strictEqual(user.content, 'bank');
+  assert.ok(user.content.startsWith('<text>\nbank\n</text>\n'));
 
   assert.strictEqual((await translate('bank', park)).fromCache, true);
   assert.strictEqual((await translate('bank', 'De bank is dicht.')).fromCache, false);
@@ -80,6 +80,39 @@ async function testContextIsSentAndCachedPerSentence() {
   await translate('hallo', 'hallo');
   await translate('woord '.repeat(100), 'Een zin eromheen.');
   worker.requests.slice(2).forEach((r) => assert.ok(!r.messages[0].content.includes('Passage:')));
+}
+
+async function testBrokenPersianWordsAreRetried() {
+  const { context } = createWorker();
+  const flagged = (text, source) => context.hasScriptContamination(text, 'fa', source);
+  assert.strictEqual(flagged('بی‌خیال بابا، پاشu بیا', 'Kom op joh'), true);
+  assert.strictEqual(flagged('resident گرامی، آب قطع خواهد شد', 'Beste bewoner'), true);
+  assert.strictEqual(flagged('با تأخیر افزایشی (exponential backoff)', 'with exponential backoff'), false);
+  assert.strictEqual(flagged('همه PDFها پاک شد', 'all PDFs / every PDF is gone'), false);
+  assert.strictEqual(flagged('مدیر محصول Notebook LM یه اپ ساخته', 'Notebook LM lead'), false);
+  assert.strictEqual(flagged('مدیر محصول NotebookLM یه اپ ساخته', 'Notebook LM lead'), false);
+}
+
+async function testPersianStyleRuleIsSentForPersianOnly() {
+  const worker = createWorker();
+  await worker.call('handleTranslation', { text: 'hello there', targetLanguage: 'fa' });
+  await worker.call('handleTranslation', { text: 'hello there', targetLanguage: 'nl' });
+  const [fa, nl] = worker.requests.filter((r) => r.model === 'auto').map((r) => r.messages[0].content);
+  assert.ok(fa.includes('spoken-style spelling'));
+  assert.ok(!nl.includes('spoken-style spelling'));
+}
+
+async function testShortParagraphsAreTranslatedTogether() {
+  const { context } = createWorker();
+  const text = Array.from({ length: 12 }, (_, i) => `${i} ${'word '.repeat(60).trim()}.`).join('\n\n');
+  const chunks = context.chunkText(text);
+  assert.ok(chunks.length === 3 && chunks.every((c) => c.text.length <= 1500));
+  assert.strictEqual(chunks.map((c) => c.text + c.joinAfter).join(''), text);
+}
+
+async function testTextTagsAreRemovedFromTheAnswer() {
+  const { context } = createWorker();
+  assert.strictEqual(context.sanitizeAltoCloudTranslation('<text>\nسلام\n\nخوبی؟\n</text>'), 'سلام\n\nخوبی؟');
 }
 
 async function testPruneDropsExpiredThenOldest() {
@@ -126,6 +159,10 @@ async function testCacheStaysBoundedAcrossRestarts() {
 
 (async () => {
   await testContextIsSentAndCachedPerSentence();
+  await testBrokenPersianWordsAreRetried();
+  await testPersianStyleRuleIsSentForPersianOnly();
+  await testShortParagraphsAreTranslatedTogether();
+  await testTextTagsAreRemovedFromTheAnswer();
   await testPruneDropsExpiredThenOldest();
   await testWordIsSavedWhenStorageIsFull();
   await testCacheStaysBoundedAcrossRestarts();
