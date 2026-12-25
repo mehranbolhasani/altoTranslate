@@ -102,6 +102,14 @@ async function testPersianStyleRuleIsSentForPersianOnly() {
   assert.ok(!nl.includes('spoken-style spelling'));
 }
 
+async function testShortParagraphsAreTranslatedTogether() {
+  const { context } = createWorker();
+  const text = Array.from({ length: 12 }, (_, i) => `${i} ${'word '.repeat(60).trim()}.`).join('\n\n');
+  const chunks = context.chunkText(text);
+  assert.ok(chunks.length === 3 && chunks.every((c) => c.text.length <= 1500));
+  assert.strictEqual(chunks.map((c) => c.text + c.joinAfter).join(''), text);
+}
+
 async function testTextTagsAreRemovedFromTheAnswer() {
   const { context } = createWorker();
   assert.strictEqual(context.sanitizeAltoCloudTranslation('<text>\nسلام\n\nخوبی؟\n</text>'), 'سلام\n\nخوبی؟');
@@ -153,6 +161,7 @@ async function testCacheStaysBoundedAcrossRestarts() {
   await testContextIsSentAndCachedPerSentence();
   await testBrokenPersianWordsAreRetried();
   await testPersianStyleRuleIsSentForPersianOnly();
+  await testShortParagraphsAreTranslatedTogether();
   await testTextTagsAreRemovedFromTheAnswer();
   await testPruneDropsExpiredThenOldest();
   await testWordIsSavedWhenStorageIsFull();

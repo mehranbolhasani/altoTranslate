@@ -270,7 +270,7 @@ function chunkText(text, { maxChunkChars = ALTO_CHUNK_MAX_CHARS, maxChunks = ALT
   }
 
   const paragraphs = trimmed.split(/\n{2,}/).map(p => p.trim()).filter(Boolean);
-  const rawChunks = []; // { text, isParagraphEnd }
+  let rawChunks = []; // { text, isParagraphEnd }
 
   paragraphs.forEach((para) => {
     if (para.length <= maxChunkChars) {
@@ -294,6 +294,20 @@ function chunkText(text, { maxChunkChars = ALTO_CHUNK_MAX_CHARS, maxChunks = ALT
     });
     if (current) rawChunks.push({ text: current, isParagraphEnd: true });
   });
+
+  // Pack neighbouring pieces up to the target size, so that short paragraphs
+  // are translated together and keep one tone
+  rawChunks = rawChunks.reduce((packed, chunk) => {
+    const prev = packed[packed.length - 1];
+    const joiner = prev?.isParagraphEnd ? '\n\n' : ' ';
+    if (prev && prev.text.length + joiner.length + chunk.text.length <= maxChunkChars) {
+      prev.text += joiner + chunk.text;
+      prev.isParagraphEnd = chunk.isParagraphEnd;
+    } else {
+      packed.push({ ...chunk });
+    }
+    return packed;
+  }, []);
 
   // Hard cap: merge smallest adjacent pair until under the limit
   while (rawChunks.length > maxChunks) {
