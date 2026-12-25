@@ -235,7 +235,14 @@ This project is licensed under the MIT License — see the [LICENSE](LICENSE) fi
 
 See [`CHANGELOG.md`](CHANGELOG.md) for full release notes.
 
-### Version 1.6.5 (current)
+### Version 1.6.6 (current)
+
+- Short selections are translated using the sentence around them, so words with several meanings come out right.
+- Settings changes apply in tabs that are already open.
+- Works inside embedded frames, and long translations scroll inside the popup.
+- Saving words no longer fails when storage is full or on `http://` pages.
+
+### Version 1.6.5
 
 - Fixed Alto Cloud routing desync — paying users are never silently routed to the free tier when storage fields desync.
 - Strengthened contamination retry for non-Latin targets (up to 3 attempts with forced Gemini fallback).

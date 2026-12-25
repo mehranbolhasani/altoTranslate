@@ -81,7 +81,6 @@ INCLUDE=(
   utils/api-azure.js
   utils/api-libretranslate.js
   utils/dark-mode.js
-  utils/storage.js
   utils/alto-select.js
   utils/tailwind.css
 
