@@ -4,6 +4,8 @@ All notable changes to Alto Translate are documented in this file.
 
 ## [Unreleased]
 
+## [1.6.7] - 2026-12-25
+
 ### Changed
 
 - **More natural translations** ([`utils/api-alto-cloud.js`](utils/api-alto-cloud.js)): the instructions sent with each text now ask for the author's meaning and tone instead of word-for-word output, with extra style rules for Persian. Selections up to 1,500 characters (was 400) are translated in one piece. Translations cached before this change are not reused.
