@@ -71,7 +71,7 @@ async function testContextIsSentAndCachedPerSentence() {
   await translate('bank', park);
   const [system, user] = worker.requests[0].messages;
   assert.ok(system.content.endsWith(`Passage: ${JSON.stringify(park)}`));
-  assert.strictEqual(user.content, '<text>\nbank\n</text>');
+  assert.ok(user.content.startsWith('<text>\nbank\n</text>\n'));
 
   assert.strictEqual((await translate('bank', park)).fromCache, true);
   assert.strictEqual((await translate('bank', 'De bank is dicht.')).fromCache, false);
@@ -90,6 +90,7 @@ async function testBrokenPersianWordsAreRetried() {
   assert.strictEqual(flagged('با تأخیر افزایشی (exponential backoff)', 'with exponential backoff'), false);
   assert.strictEqual(flagged('همه PDFها پاک شد', 'all PDFs / every PDF is gone'), false);
   assert.strictEqual(flagged('مدیر محصول Notebook LM یه اپ ساخته', 'Notebook LM lead'), false);
+  assert.strictEqual(flagged('مدیر محصول NotebookLM یه اپ ساخته', 'Notebook LM lead'), false);
 }
 
 async function testPersianStyleRuleIsSentForPersianOnly() {
