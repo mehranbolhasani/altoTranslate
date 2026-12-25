@@ -235,7 +235,13 @@ This project is licensed under the MIT License — see the [LICENSE](LICENSE) fi
 
 See [`CHANGELOG.md`](CHANGELOG.md) for full release notes.
 
-### Version 1.6.6 (current)
+### Version 1.6.7 (current)
+
+- **Natural translations**: follow the author's meaning and tone instead of translating word for word, with extra care for Persian.
+- **Paragraph breaks**: kept in the popup.
+- **Fewer broken words**: a translation with Latin letters inside a Persian, Arabic or Urdu word is retried.
+
+### Version 1.6.6
 
 - Short selections are translated using the sentence around them, so words with several meanings come out right.
 - Settings changes apply in tabs that are already open.

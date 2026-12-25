@@ -1,5 +1,16 @@
 # What's New — altoTranslate
 
+## Version 1.6.7 (December 2026)
+
+**More natural translations**
+- Translations follow the author's meaning and tone. A casual post reads like a casual post, and a letter stays formal.
+- Persian reads more like everyday Persian, and words with stray Latin letters in them are caught and translated again.
+- Longer selections keep one tone from start to end.
+
+**Bug fixes**
+- The popup keeps the paragraph breaks of the original text.
+- Text that looks like an instruction is translated instead of carried out.
+
 ## Version 1.6.6 (December 2026)
 
 **Better translations**
